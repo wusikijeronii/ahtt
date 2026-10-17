@@ -554,7 +554,8 @@ namespace ahtt
               "#pragma once\n\n"
               "#include <acul/string/string.hpp>\n"
               "#include <acul/string/sstream.hpp>\n"
-              "#include <acul/locales/locales.hpp>\n";
+              "#include <libintl.h>\n"
+              "#ifndef _\n#define _(STRING) gettext(STRING)\n#endif\n";
         for (auto &include : _includes_map) ss << include << "\n";
         ss << "\n";
         ss << "namespace ahtt\n{\n" INDENT4 "namespace " << template_name << "\n    {\n";
