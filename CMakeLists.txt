@@ -7,7 +7,7 @@ endif()
 project(ahtt
     VERSION 0.0.1
     LANGUAGES CXX C
-    DESCRIPTION "ALWF HTML Template Transpiler")
+    DESCRIPTION "Alwf")
 
 if(NOT DEFINED ACBT_LOADED)
     include(cmake/utils.cmake)
