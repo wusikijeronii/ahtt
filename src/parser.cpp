@@ -1,5 +1,5 @@
 #include "parser.hpp"
-#include <acul/io/fs/path.hpp>
+#include <acul/io/path.hpp>
 
 namespace ahtt
 {
@@ -375,7 +375,7 @@ namespace ahtt
             auto include_node = acul::make_unique<ahtt::include_node>();
             include_node->path = s.substr(8);
             include_node->pos = t.pos;
-            auto ext = acul::fs::get_extension(include_node->path);
+            auto ext = acul::get_extension(include_node->path);
             include_node->mode = ext == ".at" ? include_node::mode::at : include_node::mode::plain;
             replace_map.emplace(include_node->path, include_node.get(), parent, parent_next_index);
             next();
