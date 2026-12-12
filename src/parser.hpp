@@ -2,23 +2,35 @@
 
 #include <acul/hash/hashmap.hpp>
 #include <acul/io/path.hpp>
-#include <acul/memory/smart_ptr.hpp>
+#include <acul/memory/unique_ptr.hpp>
 #include <acul/string/string_view_pool.hpp>
 #include <acul/string/utils.hpp>
 #include <acul/vector.hpp>
 
+#define AHTT_NODE_KIND_TEXT       1
+#define AHTT_NODE_KIND_TEXT_GROUP 2
+#define AHTT_NODE_KIND_CODE       3
+#define AHTT_NODE_KIND_EXPR       4
+#define AHTT_NODE_KIND_HTML       5
+#define AHTT_NODE_KIND_EXTENDS    6
+#define AHTT_NODE_KIND_INCLUDE    7
+#define AHTT_NODE_KIND_BLOCK      8
+#define AHTT_NODE_KIND_MIXIN_DECL 9
+#define AHTT_NODE_KIND_MIXIN_CALL 10
+#define AHTT_NODE_KIND_EXTERNAL   11
+
 namespace ahtt
 {
     // -------------------- Pos --------------------
-    struct Pos
+    struct pos
     {
         int line = 1, col = 1;
     };
 
     // -------------------- Tokens --------------------
-    struct Tok
+    struct token
     {
-        enum Kind
+        enum kind
         {
             line,
             indent,
@@ -26,51 +38,36 @@ namespace ahtt
             eof,
             blank
         } kind;
-        acul::string_view sv; // only for Line
-        Pos pos{};
+        acul::string_view sv; // only for line
+        struct pos pos{};
         int level = 0;
     };
 
-    struct INode
+    struct node
     {
-        enum class Kind
-        {
-            text,
-            text_group,
-            code,
-            expr,
-            html,
-            extends,
-            include,
-            block,
-            mixin_decl,
-            mixin_call,
-            external,
-        };
+        struct pos pos;
 
-        Pos pos;
-
-        virtual ~INode() = default;
-        virtual Kind kind() const = 0;
-        virtual acul::unique_ptr<INode> clone() const = 0;
+        virtual ~node() = default;
+        virtual int kind() const = 0;
+        virtual acul::unique_ptr<node> clone() const = 0;
     };
 
-    using NodeUP = acul::unique_ptr<INode>;
-    using NodeList = acul::vector<NodeUP>;
+    using node_uptr = acul::unique_ptr<node>;
+    using node_list = acul::vector<node_uptr>;
 
-    struct ParentNode : INode
+    struct parent_node : node
     {
-        NodeList children;
+        node_list children;
     };
 
-    struct HTMLNode : ParentNode
+    struct html_node : parent_node
     {
         acul::string head;
-        Kind kind() const override { return Kind::html; }
+        virtual int kind() const override { return AHTT_NODE_KIND_HTML; }
 
-        acul::unique_ptr<INode> clone() const override
+        acul::unique_ptr<node> clone() const override
         {
-            auto p = acul::make_unique<HTMLNode>();
+            auto p = acul::make_unique<html_node>();
             p->head = head;
             p->pos = pos;
             for (auto &ch : children) p->children.push_back(ch->clone());
@@ -78,15 +75,15 @@ namespace ahtt
         }
     };
 
-    struct CodeNode : ParentNode
+    struct code_node : parent_node
     {
         acul::string code;
 
-        Kind kind() const override { return Kind::code; }
+        virtual int kind() const override { return AHTT_NODE_KIND_CODE; }
 
-        acul::unique_ptr<INode> clone() const override
+        acul::unique_ptr<node> clone() const override
         {
-            auto p = acul::make_unique<CodeNode>();
+            auto p = acul::make_unique<code_node>();
             p->code = code;
             p->pos = pos;
             for (auto &ch : children) p->children.push_back(ch->clone());
@@ -94,9 +91,9 @@ namespace ahtt
         }
     };
 
-    struct BlockNode : ParentNode
+    struct block_node : parent_node
     {
-        enum Mode
+        enum mode
         {
             replace,
             append,
@@ -104,11 +101,11 @@ namespace ahtt
         } mode = replace;
         acul::string name;
 
-        Kind kind() const override { return Kind::block; }
+        virtual int kind() const override { return AHTT_NODE_KIND_BLOCK; }
 
-        acul::unique_ptr<INode> clone() const override
+        acul::unique_ptr<node> clone() const override
         {
-            auto p = acul::make_unique<BlockNode>();
+            auto p = acul::make_unique<block_node>();
             p->mode = mode;
             p->name = name;
             p->pos = pos;
@@ -117,31 +114,31 @@ namespace ahtt
         }
     };
 
-    struct IncludeNode : INode
+    struct include_node : node
     {
         acul::string path;
-        enum class Mode
+        enum class mode
         {
             at,
             plain
         } mode;
 
-        virtual Kind kind() const override { return Kind::include; }
+        virtual int kind() const override { return AHTT_NODE_KIND_INCLUDE; }
 
-        virtual acul::unique_ptr<INode> clone() const override { return acul::make_unique<IncludeNode>(*this); }
+        virtual acul::unique_ptr<node> clone() const override { return acul::make_unique<include_node>(*this); }
     };
 
-    struct MixinDecl : ParentNode
+    struct mixin_decl_node : parent_node
     {
         acul::string name;
         acul::vector<acul::string> args;
         bool has_block = false;
 
-        Kind kind() const override { return Kind::mixin_decl; }
+        virtual int kind() const override { return AHTT_NODE_KIND_MIXIN_DECL; }
 
-        acul::unique_ptr<INode> clone() const override
+        acul::unique_ptr<node> clone() const override
         {
-            auto p = acul::make_unique<MixinDecl>();
+            auto p = acul::make_unique<mixin_decl_node>();
             p->name = name;
             p->pos = pos;
             for (auto &ch : children) p->children.push_back(ch->clone());
@@ -149,98 +146,98 @@ namespace ahtt
         }
     };
 
-    struct MixinCall : MixinDecl
+    struct mixin_call_node : mixin_decl_node
     {
-        virtual Kind kind() const override { return Kind::mixin_call; }
+        virtual int kind() const override { return AHTT_NODE_KIND_MIXIN_CALL; }
     };
 
-    struct TextNode : INode
+    struct text_node : node
     {
         acul::string text;
-        Kind kind() const override { return Kind::text; }
-        acul::unique_ptr<INode> clone() const override { return acul::make_unique<TextNode>(*this); }
+        virtual int kind() const override { return AHTT_NODE_KIND_TEXT; }
+        acul::unique_ptr<node> clone() const override { return acul::make_unique<text_node>(*this); }
     };
 
-    struct TextGroupNode : INode
+    struct text_group_node : node
     {
-        acul::vector<acul::unique_ptr<TextNode>> text_nodes;
-        Kind kind() const override { return Kind::text_group; }
+        acul::vector<acul::unique_ptr<text_node>> text_nodes;
+        virtual int kind() const override { return AHTT_NODE_KIND_TEXT_GROUP; }
 
-        acul::unique_ptr<INode> clone() const override
+        acul::unique_ptr<node> clone() const override
         {
-            auto p = acul::make_unique<TextGroupNode>();
+            auto p = acul::make_unique<text_group_node>();
             p->pos = pos;
-            for (const auto &ch : text_nodes) p->text_nodes.push_back(acul::make_unique<TextNode>(*ch));
+            for (const auto &ch : text_nodes) p->text_nodes.push_back(acul::make_unique<text_node>(*ch));
             return p;
         }
     };
 
-    struct ExprNode : INode
+    struct expr_node : node
     {
         acul::string expr;
-        Kind kind() const override { return Kind::expr; }
-        acul::unique_ptr<INode> clone() const override { return acul::make_unique<ExprNode>(*this); }
+        virtual int kind() const override { return AHTT_NODE_KIND_EXPR; }
+        acul::unique_ptr<node> clone() const override { return acul::make_unique<expr_node>(*this); }
     };
 
-    struct ExtendsNode : INode
+    struct extends_node : node
     {
         acul::string path;
-        Kind kind() const override { return Kind::extends; }
-        acul::unique_ptr<INode> clone() const override { return acul::make_unique<ExtendsNode>(*this); }
+        virtual int kind() const override { return AHTT_NODE_KIND_EXTENDS; }
+        acul::unique_ptr<node> clone() const override { return acul::make_unique<extends_node>(*this); }
     };
 
-    struct ExternalNode : ParentNode
+    struct external_node : parent_node
     {
         bool is_struct;
 
-        virtual Kind kind() const override { return Kind::external; }
+        virtual int kind() const override { return AHTT_NODE_KIND_EXTERNAL; }
 
-        virtual acul::unique_ptr<INode> clone() const override
+        virtual acul::unique_ptr<node> clone() const override
         {
-            auto p = acul::make_unique<ExternalNode>();
+            auto p = acul::make_unique<external_node>();
             p->pos = pos;
             for (auto &ch : children) p->children.push_back(ch->clone());
             return p;
         }
     };
 
-    struct ReplaceSlot
+    struct replace_slot
     {
-        INode *node;
-        INode *parent = nullptr;
+        struct node *node;
+        struct node *parent = nullptr;
         size_t offset = 0;
     };
 
     // -------------------- Parser --------------------
-    struct Parser
+    struct parser
     {
-        ExtendsNode *extends = nullptr;
-        acul::hashmap<acul::string, ReplaceSlot> replace_map;
-        NodeList ast;
-        acul::vector<Tok> ts;
+        extends_node *extends = nullptr;
+        acul::hashmap<acul::string, replace_slot> replace_map;
+        node_list ast;
+        acul::vector<token> ts;
 
         void parse();
 
     private:
         size_t _pos = 0;
-        bool at(Tok::Kind k) const { return ts[_pos].kind == k; }
-        const Tok &cur() const { return ts[_pos]; }
-        const Tok &next() { return ts[_pos++]; }
+        bool at(enum token::kind k) const { return ts[_pos].kind == k; }
+        const token &current() const { return ts[_pos]; }
+        const token &next() { return ts[_pos++]; }
 
-        acul::unique_ptr<TextGroupNode> collect_text_nodes();
-        NodeUP parse_line(INode *parent, size_t parent_next_index, bool is_anonymous_allowed = false);
-        NodeUP parse_html_node(const acul::string &s, const Tok &t, bool is_anonymous_allowed);
+        acul::unique_ptr<text_group_node> collect_text_nodes();
+        node_uptr parse_line(node *parent, size_t parent_next_index, bool is_anonymous_allowed = false);
+        node_uptr parse_html_node(const acul::string &s, const token &t, bool is_anonymous_allowed);
 
-        void parse_children(ParentNode *node, bool is_anonymous_allowed);
+        void parse_children(parent_node *node, bool is_anonymous_allowed);
     };
 
-    acul::vector<Tok> lex_with_indents(const acul::string_view_pool<char> &pool);
+    acul::vector<token> lex_with_indents(const acul::string_view_pool<char> &pool);
 
-    struct FileInfo
+    struct file_info
     {
         acul::path path;
         size_t file_size;
     };
 
-    using IOInfo = acul::vector<FileInfo>;
+    using io_info = acul::vector<file_info>;
 } // namespace ahtt

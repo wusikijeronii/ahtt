@@ -1,50 +1,49 @@
 #pragma once
 
-#include <acul/memory/smart_ptr.hpp>
+#include <acul/memory/unique_ptr.hpp>
 #include <acul/string/string_view.hpp>
 #include <acul/vector.hpp>
 
 namespace ahtt
 {
-    struct HtmlSegment
+    struct html_segment
     {
-        enum Kind
+        enum kind
         {
-            Literal,
-            Expr
+            literal,
+            expr
         } kind;
         acul::string_view sv;
     };
 
-    struct HtmlValue
+    struct html_value
     {
-        acul::vector<HtmlSegment> segs;
+        acul::vector<html_segment> segs;
         bool empty() const { return segs.empty(); }
         bool has_expr() const
         {
             for (auto &s : segs)
-                if (s.kind == HtmlSegment::Expr) return true;
+                if (s.kind == html_segment::expr) return true;
             return false;
         }
     };
 
-    struct HtmlAttr
+    struct html_attr
     {
-        HtmlValue name;
-        HtmlValue value;
+        html_value name;
+        html_value value;
     };
 
-    struct HtmlIR
+    struct html_ir
     {
         acul::string_view tag;
-        HtmlValue id;
-        acul::vector<HtmlValue> classes;
-        acul::vector<HtmlAttr> attrs;
-        HtmlValue content;
-        acul::unique_ptr<HtmlIR> next;
+        html_value id;
+        acul::vector<html_value> classes;
+        acul::vector<html_attr> attrs;
+        html_value content;
+        acul::unique_ptr<html_ir> next;
     };
 
-    void parse_to_html_ir(struct HTMLNode *node, HtmlIR &ir, const char *&pos);
-
-    HtmlValue parse_segments_full(acul::string_view val);
+    void parse_to_html_ir(struct html_node *node, html_ir &ir, const char *&pos);
+    html_value parse_segments_full(acul::string_view val);
 } // namespace ahtt

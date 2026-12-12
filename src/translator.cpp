@@ -9,76 +9,76 @@
 
 namespace ahtt
 {
-    static inline void push_expr(NodeList &ast, const Pos &pos, acul::string_view sv)
+    static inline void push_expr(node_list &ast, const pos &pos, acul::string_view sv)
     {
         if (sv.empty()) return;
-        auto en = acul::make_unique<ExprNode>();
+        auto en = acul::make_unique<expr_node>();
         en->pos = pos;
         en->expr.assign(sv.data(), sv.size());
-        ast.push_back(std::move(en));
+        ast.push_back(acul::move(en));
     }
 
-    void push_text_to_ast(NodeList &ast, HtmlIR &ir, HTMLNode *node)
+    void push_text_to_ast(node_list &ast, html_ir &ir, html_node *node)
     {
         for (auto &seg : ir.content.segs)
         {
-            if (seg.kind == HtmlSegment::Literal)
+            if (seg.kind == html_segment::literal)
             {
                 if (!seg.sv.empty())
                 {
-                    auto tn = acul::make_unique<TextNode>();
+                    auto tn = acul::make_unique<text_node>();
                     tn->pos = node->pos;
                     tn->text = acul::string(seg.sv);
-                    ast.push_back(std::move(tn));
+                    ast.push_back(acul::move(tn));
                 }
             }
-            else if (seg.kind == HtmlSegment::Expr)
+            else if (seg.kind == html_segment::expr)
                 if (!seg.sv.empty()) push_expr(ast, node->pos, seg.sv);
         }
     }
 
-    void push_doctype_to_ast(NodeList &ast, HtmlIR &ir, HTMLNode *node)
+    void push_doctype_to_ast(node_list &ast, html_ir &ir, html_node *node)
     {
         static acul::hashmap<acul::string_view, const char *> builtin{
-            {"html", "<!DOCTYPE html>"},
+            {"html", "<!doctype html>"},
             {"xml", "<?xml version=\"1.0\" encoding=\"utf-8\" ?>"},
-            {"transitional", "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" "
-                             "\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">"},
-            {"strict", "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" "
-                       "\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">"},
-            {"frameset", "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Frameset//EN\" "
-                         "\"http://www.w3.org/TR/xhtml1/DTD/xhtml1-frameset.dtd\">"},
+            {"transitional", "<!doctype html public \"-//w3c//dtd xhtml 1.0 transitional//en\" "
+                             "\"http://www.w3.org/tr/xhtml1/dtd/xhtml1-transitional.dtd\">"},
+            {"strict", "<!doctype html public \"-//w3c//dtd xhtml 1.0 strict//en\" "
+                       "\"http://www.w3.org/tr/xhtml1/dtd/xhtml1-strict.dtd\">"},
+            {"frameset", "<!doctype html public \"-//w3c//dtd xhtml 1.0 frameset//en\" "
+                         "\"http://www.w3.org/tr/xhtml1/dtd/xhtml1-frameset.dtd\">"},
             {"1.1",
-             "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.1//EN\" \"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd\">"},
-            {"basic", "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML Basic 1.1//EN\" "
-                      "\"http://www.w3.org/TR/xhtml-basic/xhtml-basic11.dtd\">"},
-            {"mobile", "<!DOCTYPE html PUBLIC \"-//WAPFORUM//DTD XHTML Mobile 1.2//EN\" "
-                       "\"http://www.openmobilealliance.org/tech/DTD/xhtml-mobile12.dtd\">"},
-            {"plist", "<!DOCTYPE plist PUBLIC \"-//Apple Computer//DTD PLIST 1.0//EN\" "
-                      "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">"}};
+             "<!doctype html public \"-//w3c//dtd xhtml 1.1//en\" \"http://www.w3.org/tr/xhtml11/dtd/xhtml11.dtd\">"},
+            {"basic", "<!doctype html public \"-//w3c//dtd xhtml basic 1.1//en\" "
+                      "\"http://www.w3.org/tr/xhtml-basic/xhtml-basic11.dtd\">"},
+            {"mobile", "<!doctype html public \"-//wapforum//dtd xhtml mobile 1.2//en\" "
+                       "\"http://www.openmobilealliance.org/tech/dtd/xhtml-mobile12.dtd\">"},
+            {"plist", "<!doctype plist public \"-//apple computer//dtd plist 1.0//en\" "
+                      "\"http://www.apple.com/dt_ds/property_list-1.0.dtd\">"}};
         auto trimmed = acul::trim(ir.content.segs.front().sv);
         auto it = builtin.find(trimmed.data());
         if (it != builtin.end())
         {
-            auto tn = acul::make_unique<TextNode>();
+            auto tn = acul::make_unique<text_node>();
             tn->pos = node->pos;
             tn->text = it->second;
-            ast.push_back(std::move(tn));
+            ast.push_back(acul::move(tn));
         }
         else
         {
-            ir.tag = "!DOCTYPE";
+            ir.tag = "!doctype";
             push_text_to_ast(ast, ir, node);
         }
     }
 
-    static inline void flush_text(NodeList &ast, acul::stringstream &ss, const Pos &pos, bool &has_buf)
+    static inline void flush_text(node_list &ast, acul::stringstream &ss, const pos &pos, bool &has_buf)
     {
         if (!has_buf) return;
-        auto tn = acul::make_unique<TextNode>();
+        auto tn = acul::make_unique<text_node>();
         tn->pos = pos;
         tn->text = ss.str();
-        ast.push_back(std::move(tn));
+        ast.push_back(acul::move(tn));
         ss.clear();
         has_buf = false;
     }
@@ -87,16 +87,19 @@ namespace ahtt
     {
         if (!sv.empty())
         {
-            ss.write(sv.data(), (std::streamsize)sv.size());
+            ss.write(sv.data(), (acul::streamsize)sv.size());
             has_buf = true;
         }
     }
 
-    static void emit_value(NodeList &ast, acul::stringstream &ss, HTMLNode *node, bool &has_buf, const HtmlValue &v)
+    static void emit_value(node_list &ast, acul::stringstream &ss, html_node *node, bool &has_buf, const html_value &v)
     {
         for (const auto &seg : v.segs)
         {
-            if (seg.kind == HtmlSegment::Literal) { put_sv(ss, seg.sv, has_buf); }
+            if (seg.kind == html_segment::literal)
+            {
+                put_sv(ss, seg.sv, has_buf);
+            }
             else
             {
                 flush_text(ast, ss, node->pos, has_buf);
@@ -105,7 +108,7 @@ namespace ahtt
         }
     }
 
-    static void emit_open_tag(NodeList &ast, HtmlIR &ir, HTMLNode *node)
+    static void emit_open_tag(node_list &ast, html_ir &ir, html_node *node)
     {
         acul::stringstream ss;
         bool has_buf = false;
@@ -157,13 +160,11 @@ namespace ahtt
         flush_text(ast, ss, node->pos, has_buf);
     }
 
-    static void emit_ir_chain(NodeList &ast, HtmlIR &ir, HTMLNode *node)
+    static void emit_ir_chain(node_list &ast, html_ir &ir, html_node *node)
     {
         emit_open_tag(ast, ir, node);
-        if (ir.next)
-            emit_ir_chain(ast, *ir.next, node);
-        else if (!ir.content.empty())
-            push_text_to_ast(ast, ir, node);
+        if (ir.next) emit_ir_chain(ast, *ir.next, node);
+        else if (!ir.content.empty()) push_text_to_ast(ast, ir, node);
     }
 
     static inline bool is_void_tag(acul::string_view t)
@@ -202,9 +203,9 @@ namespace ahtt
         }
     }
 
-    static void collect_chain_tags(const HtmlIR &ir, acul::vector<acul::string_view> &out)
+    static void collect_chain_tags(const html_ir &ir, acul::vector<acul::string_view> &out)
     {
-        const HtmlIR *p = &ir;
+        const html_ir *p = &ir;
         while (p)
         {
             out.push_back(p->tag);
@@ -212,25 +213,24 @@ namespace ahtt
         }
     }
 
-    static inline void emit_close_tag(NodeList &ast, HTMLNode *node, acul::string_view tag)
+    static inline void emit_close_tag(node_list &ast, html_node *node, acul::string_view tag)
     {
-        auto tn = acul::make_unique<TextNode>();
+        auto tn = acul::make_unique<text_node>();
         tn->pos = node->pos;
         tn->text = acul::format("</%.*s>", (int)tag.size(), tag.data());
-        ast.push_back(std::move(tn));
+        ast.push_back(acul::move(tn));
     }
 
-    static void push_plain_text(NodeList &ast, const Pos &pos, acul::string_view raw)
+    static void push_plain_text(node_list &ast, const pos &pos, acul::string_view raw)
     {
-        HtmlValue v = parse_segments_full(raw);
+        html_value v = parse_segments_full(raw);
 
         acul::stringstream ss;
         bool has_buf = false;
 
         for (const auto &seg : v.segs)
         {
-            if (seg.kind == HtmlSegment::Literal)
-                put_sv(ss, seg.sv, has_buf);
+            if (seg.kind == html_segment::literal) put_sv(ss, seg.sv, has_buf);
             else
             {
                 flush_text(ast, ss, pos, has_buf);
@@ -240,9 +240,9 @@ namespace ahtt
         flush_text(ast, ss, pos, has_buf);
     }
 
-    int Translator::build_html(NodeList &ast, HTMLNode *node)
+    int translator::build_html(node_list &ast, html_node *node)
     {
-        HtmlIR ir;
+        html_ir ir;
         const char *pos = node->head.c_str();
         parse_to_html_ir(node, ir, pos);
 
@@ -264,19 +264,19 @@ namespace ahtt
         return flags;
     }
 
-    static inline bool is_ident_start(char c) { return std::isalpha(static_cast<unsigned char>(c)) || c == '_'; }
+    static inline bool is_ident_start(char c) { return acul::is_alpha(static_cast<unsigned char>(c)) || c == '_'; }
 
-    void Translator::build_external_node(ExternalNode *current)
+    void translator::build_external_node(external_node *current)
     {
-        _external = acul::make_unique<ExternalNode>();
+        _external = acul::make_unique<external_node>();
         _external->pos = current->pos;
         _external->is_struct = current->is_struct;
 
         for (auto &child : current->children)
         {
-            if (!child || child->kind() != INode::Kind::code) continue;
+            if (!child || child->kind() != AHTT_NODE_KIND_CODE) continue;
 
-            auto *cn = static_cast<CodeNode *>(child.get());
+            auto *cn = static_cast<code_node *>(child.get());
             acul::string trimmed = acul::trim_start(cn->code);
             if (trimmed.empty())
             {
@@ -293,7 +293,7 @@ namespace ahtt
 
             if (_external->is_struct)
             {
-                _external->children.emplace_back(std::move(child));
+                _external->children.emplace_back(acul::move(child));
                 continue;
             }
 
@@ -301,33 +301,33 @@ namespace ahtt
             {
                 size_t end = acul::find_last_of(trimmed.data(), trimmed.size(), ';');
                 if (end == trimmed.npos) end = trimmed.size();
-                auto ncn = acul::make_unique<CodeNode>();
+                auto ncn = acul::make_unique<code_node>();
                 ncn->pos = cn->pos;
                 ncn->code = trimmed.substr(0, end);
-                _external->children.emplace_back(std::move(ncn));
+                _external->children.emplace_back(acul::move(ncn));
             }
             child.reset();
         }
     }
 
-    int Translator::parse_node(INode *node, NodeList &ast)
+    int translator::parse_node(node *node, node_list &ast)
     {
         switch (node->kind())
         {
-            case INode::Kind::external:
-                build_external_node(static_cast<ExternalNode *>(node));
+            case AHTT_NODE_KIND_EXTERNAL:
+                build_external_node(static_cast<external_node *>(node));
                 break;
-            case INode::Kind::html:
-                return build_html(ast, static_cast<HTMLNode *>(node));
-            case INode::Kind::text:
+            case AHTT_NODE_KIND_HTML:
+                return build_html(ast, static_cast<html_node *>(node));
+            case AHTT_NODE_KIND_TEXT:
             {
-                auto tn = static_cast<TextNode *>(node);
+                auto tn = static_cast<text_node *>(node);
                 push_plain_text(ast, tn->pos, tn->text);
                 break;
             }
-            case INode::Kind::text_group:
+            case AHTT_NODE_KIND_TEXT_GROUP:
             {
-                auto *tgn = static_cast<TextGroupNode *>(node);
+                auto *tgn = static_cast<text_group_node *>(node);
                 acul::string buf;
                 for (size_t i = 0; i < tgn->text_nodes.size(); ++i)
                 {
@@ -339,50 +339,50 @@ namespace ahtt
                 break;
             }
 
-            case INode::Kind::code:
+            case AHTT_NODE_KIND_CODE:
             {
-                auto cn = static_cast<CodeNode *>(node);
+                auto cn = static_cast<code_node *>(node);
                 auto trimmed = acul::trim_start(cn->code);
                 if (acul::starts_with(trimmed, "#include"))
                 {
-                    _includes_map.emplace(std::move(trimmed));
+                    _includes_map.emplace(acul::move(trimmed));
                     break;
                 }
                 else
                 {
                     auto &sv = cn->code;
-                    auto ncn = acul::make_unique<CodeNode>();
+                    auto ncn = acul::make_unique<code_node>();
                     ncn->pos = cn->pos;
                     ncn->code.assign(sv.data(), sv.size());
                     parse_tokens(cn->children, ncn->children);
-                    ast.push_back(std::move(ncn));
+                    ast.push_back(acul::move(ncn));
                 }
                 break;
             }
-            case INode::Kind::expr:
+            case AHTT_NODE_KIND_EXPR:
                 ast.push_back(node->clone());
                 break;
-            case INode::Kind::mixin_decl:
+            case AHTT_NODE_KIND_MIXIN_DECL:
             {
-                auto m = acul::make_unique<MixinDecl>();
-                parse_mixin(static_cast<MixinDecl *>(node), m.get());
-                _mixins_map.emplace(m->name, std::move(m));
+                auto m = acul::make_unique<mixin_decl_node>();
+                parse_mixin(static_cast<mixin_decl_node *>(node), m.get());
+                _mixins_map.emplace(m->name, acul::move(m));
                 break;
             }
-            case INode::Kind::mixin_call:
+            case AHTT_NODE_KIND_MIXIN_CALL:
             {
-                auto m = acul::make_unique<MixinCall>();
-                parse_mixin(static_cast<MixinDecl *>(node), m.get());
-                ast.push_back(std::move(m));
+                auto m = acul::make_unique<mixin_call_node>();
+                parse_mixin(static_cast<mixin_decl_node *>(node), m.get());
+                ast.push_back(acul::move(m));
                 break;
             }
-            case INode::Kind::block:
+            case AHTT_NODE_KIND_BLOCK:
             {
-                auto *bn = static_cast<BlockNode *>(node);
-                auto en = acul::make_unique<CodeNode>();
+                auto *bn = static_cast<block_node *>(node);
+                auto en = acul::make_unique<code_node>();
                 en->pos = bn->pos;
-                en->code = "std::forward<Block>(block)(ss);";
-                ast.push_back(std::move(en));
+                en->code = "acul::forward<block>(block)(ss);";
+                ast.push_back(acul::move(en));
                 return AHTT_PARSE_BLOCK_ADDED;
             }
             default:
@@ -391,17 +391,17 @@ namespace ahtt
         return AHTT_PARSE_DEFAULT;
     }
 
-    static acul::stringstream &write_mixin_signature(acul::stringstream &ss, MixinDecl *decl, bool has_block)
+    static acul::stringstream &write_mixin_signature(acul::stringstream &ss, mixin_decl_node *decl, bool has_block)
     {
-        if (has_block) ss << INDENT12 "template <class Block>\n";
+        if (has_block) ss << INDENT12 "template <class block>\n";
         ss << INDENT12 "inline void " << decl->name << "(acul::stringstream& ss";
-        if (has_block) ss << ", Block&& block";
+        if (has_block) ss << ", block&& block";
         for (const auto &arg : decl->args) ss << ", " << arg;
         ss << ')';
         return ss;
     }
 
-    acul::stringstream &Translator::write_node_list(acul::stringstream &ss, const NodeList &nodes, const char *ss_out,
+    acul::stringstream &translator::write_node_list(acul::stringstream &ss, const node_list &nodes, const char *ss_out,
                                                     const char *indent)
     {
         auto escape_cpp_string = [](acul::string_view s) -> acul::string {
@@ -482,22 +482,22 @@ namespace ahtt
         {
             switch (n->kind())
             {
-                case INode::Kind::text:
+                case AHTT_NODE_KIND_TEXT:
                 {
-                    pending_text += static_cast<const TextNode &>(*n).text;
+                    pending_text += static_cast<const text_node &>(*n).text;
                     break;
                 }
-                case INode::Kind::expr:
+                case AHTT_NODE_KIND_EXPR:
                 {
                     flush_pending_text();
-                    append_expr_seg(static_cast<const ExprNode &>(*n).expr);
+                    append_expr_seg(static_cast<const expr_node &>(*n).expr);
                     break;
                 }
-                case INode::Kind::code:
+                case AHTT_NODE_KIND_CODE:
                 {
                     flush_pending_text();
                     end_chain();
-                    auto *cn = static_cast<const CodeNode *>(n.get());
+                    auto *cn = static_cast<const code_node *>(n.get());
                     ss << indent << cn->code << '\n';
                     if (!cn->children.empty())
                     {
@@ -508,9 +508,9 @@ namespace ahtt
                     }
                     break;
                 }
-                case INode::Kind::mixin_call:
+                case AHTT_NODE_KIND_MIXIN_CALL:
                 {
-                    auto *mcn = static_cast<const MixinCall *>(n.get());
+                    auto *mcn = static_cast<const mixin_call_node *>(n.get());
                     auto it = _mixins_map.find(mcn->name);
                     if (it == _mixins_map.end())
                     {
@@ -523,8 +523,7 @@ namespace ahtt
 
                     if (it->second->has_block)
                     {
-                        if (mcn->children.empty())
-                            ss << ", [](acul::stringstream&) {}";
+                        if (mcn->children.empty()) ss << ", [](acul::stringstream&) {}";
                         else
                         {
                             ss << ", [&](acul::stringstream& __blk_ss) {\n";
@@ -548,27 +547,27 @@ namespace ahtt
         return ss;
     }
 
-    void Translator::write_to_stream(acul::stringstream &ss, const acul::string &template_name)
+    void translator::write_to_stream(acul::stringstream &ss, const acul::string &template_name)
     {
-        ss << "// Generated by ahtt\n"
+        ss << "// generated by ahtt\n"
               "#pragma once\n\n"
               "#include <acul/string/string.hpp>\n"
               "#include <acul/string/sstream.hpp>\n"
               "#include <libintl.h>\n"
-              "#ifndef _\n#define _(STRING) gettext(STRING)\n#endif\n";
+              "#ifndef _\n#define _(string) gettext(string)\n#endif\n";
         for (auto &include : _includes_map) ss << include << "\n";
         ss << "\n";
         ss << "namespace ahtt\n{\n" INDENT4 "namespace " << template_name << "\n    {\n";
 
-        // External struct decl
+        // external struct decl
         if (_external && _external->is_struct)
         {
-            ss << INDENT8 "struct External\n" INDENT8 "{\n";
+            ss << INDENT8 "struct external\n" INDENT8 "{\n";
             write_node_list(ss, _external->children, "ss", INDENT12);
             ss << INDENT8 "};\n\n";
         }
 
-        // Mixins decl
+        // mixins decl
         if (!_mixins_map.empty())
         {
             ss << INDENT8 "namespace mixins\n" INDENT8 "{\n";
@@ -589,18 +588,17 @@ namespace ahtt
         ss << INDENT8 "inline acul::string render(";
         if (_external)
         {
-            if (_external->is_struct)
-                ss << "const External& external";
+            if (_external->is_struct) ss << "const external& external";
             else
             {
                 bool first = true;
                 for (const auto &node : _external->children)
                 {
-                    if (node->kind() != INode::Kind::code) continue;
+                    if (node->kind() != AHTT_NODE_KIND_CODE) continue;
 
                     if (!first) ss << ", ";
                     first = false;
-                    auto *cn = static_cast<const CodeNode *>(node.get());
+                    auto *cn = static_cast<const code_node *>(node.get());
                     ss << cn->code;
                 }
             }
@@ -609,8 +607,8 @@ namespace ahtt
         size_t cap = 0;
         for (const auto &node : _ast)
         {
-            if (node->kind() != INode::Kind::text) continue;
-            auto *tn = static_cast<const TextNode *>(node.get());
+            if (node->kind() != AHTT_NODE_KIND_TEXT) continue;
+            auto *tn = static_cast<const text_node *>(node.get());
             cap += tn->text.size();
         }
         ss << INDENT12 "ss.reserve(" << cap << ");\n";

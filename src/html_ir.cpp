@@ -4,28 +4,28 @@
 
 namespace ahtt
 {
-    static inline HtmlValue hv_lit(acul::string_view sv)
+    static inline html_value hv_lit(acul::string_view sv)
     {
-        HtmlValue v;
-        if (!sv.empty()) v.segs.push_back({HtmlSegment::Literal, sv});
+        html_value v;
+        if (!sv.empty()) v.segs.push_back({html_segment::literal, sv});
         return v;
     }
 
-    static inline HtmlValue hv_expr(acul::string_view sv)
+    static inline html_value hv_expr(acul::string_view sv)
     {
-        HtmlValue v;
-        if (!sv.empty()) v.segs.push_back({HtmlSegment::Expr, sv});
+        html_value v;
+        if (!sv.empty()) v.segs.push_back({html_segment::expr, sv});
         return v;
     }
 
-    struct StopCharTraits
+    struct stop_char_traits
     {
         using value_type = char;
         using enum_type = char;
 
         static constexpr enum_type unknown = '\0';
 
-        static consteval void fill_lut_table(std::array<enum_type, 128> &a)
+        static consteval void fill_lut_table(acul::array<enum_type, 128> &a)
         {
             a['.'] = '.';
             a['#'] = '#';
@@ -38,21 +38,21 @@ namespace ahtt
         }
     };
 
-    static constexpr acul::lut_table<128, StopCharTraits> stop_chars;
+    static constexpr acul::lut_table<128, stop_char_traits> stop_chars;
 
-    inline void push_lit(acul::vector<HtmlSegment> &v, acul::string_view s)
+    inline void push_lit(acul::vector<html_segment> &v, acul::string_view s)
     {
-        if (!s.empty()) v.push_back({HtmlSegment::Literal, s});
+        if (!s.empty()) v.push_back({html_segment::literal, s});
     }
 
-    inline void push_expr(acul::vector<HtmlSegment> &v, acul::string_view s)
+    inline void push_expr(acul::vector<html_segment> &v, acul::string_view s)
     {
-        if (!s.empty()) v.push_back({HtmlSegment::Expr, s});
+        if (!s.empty()) v.push_back({html_segment::expr, s});
     }
 
-    static HtmlValue parse_segments_interp(acul::string_view val)
+    static html_value parse_segments_interp(acul::string_view val)
     {
-        HtmlValue out;
+        html_value out;
         const char *p = val.data();
         const char *e = p + val.size();
         const char *lit_begin = p;
@@ -71,44 +71,39 @@ namespace ahtt
                     char c = *p++;
                     if (!in_s && !in_d)
                     {
-                        if (c == '{')
-                            ++depth;
-                        else if (c == '}')
-                            --depth;
-                        else if (c == '\'')
-                            in_s = true;
-                        else if (c == '"')
-                            in_d = true;
+                        if (c == '{') ++depth;
+                        else if (c == '}') --depth;
+                        else if (c == '\'') in_s = true;
+                        else if (c == '"') in_d = true;
                     }
                     else if (in_s)
                     {
-                        if (c == '\\' && p < e)
-                            ++p;
-                        else if (c == '\'')
-                            in_s = false;
+                        if (c == '\\' && p < e) ++p;
+                        else if (c == '\'') in_s = false;
                     }
                     else
                     {
-                        if (c == '\\' && p < e)
-                            ++p;
-                        else if (c == '"')
-                            in_d = false;
+                        if (c == '\\' && p < e) ++p;
+                        else if (c == '"') in_d = false;
                     }
                 }
                 const char *expr_end = (depth == 0) ? (p - 1) : p;
                 push_expr(out.segs, {expr_begin, size_t(expr_end - expr_begin)});
                 lit_begin = p;
             }
-            else { ++p; }
+            else
+            {
+                ++p;
+            }
         }
         if (p > lit_begin) push_lit(out.segs, {lit_begin, size_t(p - lit_begin)});
         return out;
     }
 
-    static HtmlSegment read_gettext_expr_segment(const char *&pos, const char *end)
+    static html_segment read_gettext_expr_segment(const char *&pos, const char *end)
     {
         const char *beg = pos;
-        if (!(pos + 1 < end && pos[0] == '_' && pos[1] == '(')) return {HtmlSegment::Literal, {beg, 0}};
+        if (!(pos + 1 < end && pos[0] == '_' && pos[1] == '(')) return {html_segment::literal, {beg, 0}};
         pos += 2;
         int paren = 1;
         bool in_s = false, in_d = false, in_interp = false;
@@ -120,49 +115,38 @@ namespace ahtt
             {
                 if (!in_s && !in_d)
                 {
-                    if (c == '{')
-                        ++brace;
+                    if (c == '{') ++brace;
                     else if (c == '}')
                     {
                         if (--brace == 0) in_interp = false;
                     }
-                    else if (c == '\'')
-                        in_s = true;
-                    else if (c == '"')
-                        in_d = true;
+                    else if (c == '\'') in_s = true;
+                    else if (c == '"') in_d = true;
                 }
                 else if (in_s)
                 {
-                    if (c == '\\' && pos < end)
-                        ++pos;
-                    else if (c == '\'')
-                        in_s = false;
+                    if (c == '\\' && pos < end) ++pos;
+                    else if (c == '\'') in_s = false;
                 }
                 else
                 {
-                    if (c == '\\' && pos < end)
-                        ++pos;
-                    else if (c == '"')
-                        in_d = false;
+                    if (c == '\\' && pos < end) ++pos;
+                    else if (c == '"') in_d = false;
                 }
                 continue;
             }
             if (!in_s && !in_d)
             {
-                if (c == '(')
-                    ++paren;
-                else if (c == ')')
-                    --paren;
+                if (c == '(') ++paren;
+                else if (c == ')') --paren;
                 else if (c == '#' && pos < end && *pos == '{')
                 {
                     ++pos;
                     in_interp = true;
                     brace = 1;
                 }
-                else if (c == '\'')
-                    in_s = true;
-                else if (c == '"')
-                    in_d = true;
+                else if (c == '\'') in_s = true;
+                else if (c == '"') in_d = true;
             }
             else
             {
@@ -171,18 +155,16 @@ namespace ahtt
                     ++pos;
                     continue;
                 }
-                if (in_s && c == '\'')
-                    in_s = false;
-                else if (in_d && c == '"')
-                    in_d = false;
+                if (in_s && c == '\'') in_s = false;
+                else if (in_d && c == '"') in_d = false;
             }
         }
-        return {HtmlSegment::Expr, {beg, size_t(pos - beg)}};
+        return {html_segment::expr, {beg, size_t(pos - beg)}};
     }
 
-    HtmlValue parse_segments_full(acul::string_view val)
+    html_value parse_segments_full(acul::string_view val)
     {
-        HtmlValue out;
+        html_value out;
         const char *p = val.data();
         const char *e = p + val.size();
         const char *lit_begin = p;
@@ -207,28 +189,20 @@ namespace ahtt
                     char c = *p++;
                     if (!in_s && !in_d)
                     {
-                        if (c == '{')
-                            ++depth;
-                        else if (c == '}')
-                            --depth;
-                        else if (c == '\'')
-                            in_s = true;
-                        else if (c == '"')
-                            in_d = true;
+                        if (c == '{') ++depth;
+                        else if (c == '}') --depth;
+                        else if (c == '\'') in_s = true;
+                        else if (c == '"') in_d = true;
                     }
                     else if (in_s)
                     {
-                        if (c == '\\' && p < e)
-                            ++p;
-                        else if (c == '\'')
-                            in_s = false;
+                        if (c == '\\' && p < e) ++p;
+                        else if (c == '\'') in_s = false;
                     }
                     else
                     {
-                        if (c == '\\' && p < e)
-                            ++p;
-                        else if (c == '"')
-                            in_d = false;
+                        if (c == '\\' && p < e) ++p;
+                        else if (c == '"') in_d = false;
                     }
                 }
                 const char *expr_end = (depth == 0) ? (p - 1) : p;
@@ -242,7 +216,7 @@ namespace ahtt
             {
                 flush_lit(p);
                 const char *tmp = p;
-                HtmlSegment seg = read_gettext_expr_segment(tmp, e);
+                html_segment seg = read_gettext_expr_segment(tmp, e);
                 push_expr(out.segs, seg.sv);
                 p = lit_begin = tmp;
                 continue;
@@ -255,11 +229,11 @@ namespace ahtt
         return out;
     }
 
-    inline HtmlValue parse_html_value(const char *&pos, const char *begin, const char *end)
+    inline html_value parse_html_value(const char *&pos, const char *begin, const char *end)
     {
         while (pos < end)
         {
-            if (stop_chars.find(*pos) != StopCharTraits::unknown || std::isspace(static_cast<unsigned char>(*pos)))
+            if (stop_chars.find(*pos) != stop_char_traits::unknown || acul::is_space(static_cast<unsigned char>(*pos)))
             {
                 ptrdiff_t len = pos - begin;
                 return hv_lit(acul::string_view(begin, static_cast<size_t>(len)));
@@ -323,46 +297,51 @@ namespace ahtt
             {
                 if (!in_s && !in_d)
                 {
-                    if (c == '{')
-                        ++brace;
+                    if (c == '{') ++brace;
                     else if (c == '}')
                     {
                         if (--brace == 0) in_interp = false;
                     }
-                    else if (c == '\'')
-                        in_s = true;
-                    else if (c == '"')
-                        in_d = true;
+                    else if (c == '\'') in_s = true;
+                    else if (c == '"') in_d = true;
                 }
                 else if (in_s)
                 {
-                    if (c == '\\' && p < end) { ++p; }
-                    else if (c == '\'')
-                        in_s = false;
+                    if (c == '\\' && p < end)
+                    {
+                        ++p;
+                    }
+                    else if (c == '\'') in_s = false;
                 }
                 else
                 {
-                    if (c == '\\' && p < end) { ++p; }
-                    else if (c == '"')
-                        in_d = false;
+                    if (c == '\\' && p < end)
+                    {
+                        ++p;
+                    }
+                    else if (c == '"') in_d = false;
                 }
                 continue;
             }
 
             if (!in_s && !in_d)
             {
-                if (c == '(') { ++paren; }
-                else if (c == ')') { --paren; }
+                if (c == '(')
+                {
+                    ++paren;
+                }
+                else if (c == ')')
+                {
+                    --paren;
+                }
                 else if (c == '#' && p < end && *p == '{')
                 {
                     ++p;
                     in_interp = true;
                     brace = 1;
                 }
-                else if (c == '\'')
-                    in_s = true;
-                else if (c == '"')
-                    in_d = true;
+                else if (c == '\'') in_s = true;
+                else if (c == '"') in_d = true;
             }
             else
             {
@@ -371,10 +350,8 @@ namespace ahtt
                     ++p;
                     continue;
                 }
-                if (in_s && c == '\'')
-                    in_s = false;
-                else if (in_d && c == '"')
-                    in_d = false;
+                if (in_s && c == '\'') in_s = false;
+                else if (in_d && c == '"') in_d = false;
             }
         }
         return {call_beg, size_t(p - call_beg)};
@@ -392,7 +369,7 @@ namespace ahtt
         return {beg, size_t(p - beg)};
     }
 
-    void parse_html_attr(const char *&pos, const char *begin, const char *end, acul::vector<HtmlAttr> &attrs)
+    void parse_html_attr(const char *&pos, const char *begin, const char *end, acul::vector<html_attr> &attrs)
     {
         (void)begin;
 
@@ -419,18 +396,21 @@ namespace ahtt
                 break;
             }
 
-            HtmlAttr attr;
+            html_attr attr;
             attr.name = hv_lit(name_sv);
 
             skip_ws(pos, end);
 
             if (pos >= end || *pos != '=')
             {
-                attr.value = HtmlValue{};
-                attrs.push_back(std::move(attr));
+                attr.value = html_value{};
+                attrs.push_back(acul::move(attr));
 
                 skip_ws(pos, end);
-                if (pos < end && *pos == ',') { ++pos; }
+                if (pos < end && *pos == ',')
+                {
+                    ++pos;
+                }
                 else if (pos < end && *pos == ')')
                 {
                     ++pos;
@@ -442,7 +422,7 @@ namespace ahtt
             ++pos;
             skip_ws(pos, end);
 
-            HtmlValue val;
+            html_value val;
             if (pos < end && (*pos == '"' || *pos == '\''))
             {
                 const char *q_open = pos;
@@ -453,7 +433,7 @@ namespace ahtt
                     val = hv_lit(acul::string_view(q_open, static_cast<size_t>(q_close - q_open + 1)));
                 else
                 {
-                    HtmlValue inner_val = parse_segments_full(inner);
+                    html_value inner_val = parse_segments_full(inner);
                     if (!inner_val.has_expr())
                         val = hv_lit(acul::string_view(q_open, static_cast<size_t>(q_close - q_open + 1)));
                     else
@@ -475,8 +455,8 @@ namespace ahtt
                 val = parse_segments_full(uv);
             }
 
-            attr.value = std::move(val);
-            attrs.push_back(std::move(attr));
+            attr.value = acul::move(val);
+            attrs.push_back(acul::move(attr));
         }
     }
 
@@ -495,28 +475,20 @@ namespace ahtt
                     char d = *p++;
                     if (!in_s && !in_d)
                     {
-                        if (d == '{')
-                            ++depth;
-                        else if (d == '}')
-                            --depth;
-                        else if (d == '\'')
-                            in_s = true;
-                        else if (d == '"')
-                            in_d = true;
+                        if (d == '{') ++depth;
+                        else if (d == '}') --depth;
+                        else if (d == '\'') in_s = true;
+                        else if (d == '"') in_d = true;
                     }
                     else if (in_s)
                     {
-                        if (d == '\\' && p < end)
-                            ++p;
-                        else if (d == '\'')
-                            in_s = false;
+                        if (d == '\\' && p < end) ++p;
+                        else if (d == '\'') in_s = false;
                     }
                     else // in_d
                     {
-                        if (d == '\\' && p < end)
-                            ++p;
-                        else if (d == '"')
-                            in_d = false;
+                        if (d == '\\' && p < end) ++p;
+                        else if (d == '"') in_d = false;
                     }
                 }
                 continue;
@@ -530,7 +502,7 @@ namespace ahtt
         return {beg, size_t(p - beg)};
     }
 
-    void parse_to_html_ir(HTMLNode *node, HtmlIR &ir, const char *&pos)
+    void parse_to_html_ir(html_node *node, html_ir &ir, const char *&pos)
     {
         const char *head_begin = node->head.data();
         const char *head_end = head_begin + node->head.size();
@@ -540,9 +512,12 @@ namespace ahtt
         const char *begin = pos;
         while (pos < head_end)
         {
-            if (stop_chars.find(*pos) != StopCharTraits::unknown || std::isspace(static_cast<unsigned char>(*pos)))
+            if (stop_chars.find(*pos) != stop_char_traits::unknown || acul::is_space(static_cast<unsigned char>(*pos)))
             {
-                if (ir.tag.empty()) { ir.tag = acul::string_view(begin, static_cast<size_t>(pos - begin)); }
+                if (ir.tag.empty())
+                {
+                    ir.tag = acul::string_view(begin, static_cast<size_t>(pos - begin));
+                }
 
                 switch (*pos)
                 {
@@ -560,7 +535,7 @@ namespace ahtt
                         if (ir.tag.empty()) ir.tag = "div";
                         if (!ir.id.empty())
                             throw acul::runtime_error(
-                                acul::format("ID must be unique. At line %d, col %d", node->pos.line, node->pos.col));
+                                acul::format("id must be unique. at line %d, col %d", node->pos.line, node->pos.col));
                         acul::string_view tok = read_head_token(pos, head_end);
                         ir.id = parse_segments_interp(tok);
                         continue;
@@ -569,7 +544,7 @@ namespace ahtt
                     case '}':
                     case ')':
                         throw acul::runtime_error(
-                            acul::format("Unexpected brackets at line %d, col %d", node->pos.line, node->pos.col));
+                            acul::format("unexpected brackets at line %d, col %d", node->pos.line, node->pos.col));
 
                     case '(':
                     {
@@ -581,9 +556,9 @@ namespace ahtt
 
                     case ':':
                     {
-                        ir.next = acul::make_unique<HtmlIR>();
+                        ir.next = acul::make_unique<html_ir>();
                         ++pos;
-                        while (pos < head_end && std::isspace(static_cast<unsigned char>(*pos))) ++pos;
+                        while (pos < head_end && acul::is_space(static_cast<unsigned char>(*pos))) ++pos;
                         parse_to_html_ir(node, *ir.next, pos);
                         return;
                     }
@@ -591,8 +566,7 @@ namespace ahtt
                     default:
                     {
                         bool is_expr = (*pos == '=');
-                        if (is_expr)
-                            ++pos;
+                        if (is_expr) ++pos;
                         else
                             while (pos < head_end && is_ws(*pos)) ++pos;
 

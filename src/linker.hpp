@@ -7,12 +7,12 @@
 
 namespace ahtt
 {
-    inline void load_template(const acul::path &path, Parser &p, IOInfo &io)
+    inline void load_template(const acul::path &path, parser &p, io_info &io)
     {
-        LOG_INFO("Loading template file: %s", path.str().c_str());
+        LOG_INFO("loading template file: %s", path.str().c_str());
         acul::vector<char> file_buffer;
         if (!acul::fs::read_binary(path.str(), file_buffer))
-            throw acul::runtime_error(acul::format("Failed to read template file: %s", path.str().c_str()));
+            throw acul::runtime_error(acul::format("failed to read template file: %s", path.str().c_str()));
 
         acul::string_view_pool<char> pool;
         pool.reserve(file_buffer.size() / 15);
@@ -23,14 +23,14 @@ namespace ahtt
         p.parse();
     }
 
-    class Linker
+    class linker
     {
     public:
-        Linker(Parser &p) : _template(p) {}
+        linker(parser &p) : _template(p) {}
 
-        void link(const acul::path &base_path, IOInfo &io);
+        void link(const acul::path &base_path, io_info &io);
 
     private:
-        Parser &_template;
+        parser &_template;
     };
 } // namespace ahtt
